@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detector IA en Tiempo Real</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', sans-serif;
+            background-color: #202020;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+
+        .video-container {
+            position: relative;
+            width: 90%;
+            max-width: 640px;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            border: 3px solid #444;
+        }
+
+        video {
+            width: 100%;
+            height: auto;
+            display: block;
+            transform: scaleX(-1); /* Efecto espejo */
+        }
+
+        #overlay {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 24px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: all 0.3s ease;
+        }
+
+        .status-dot {
+            height: 15px;
+            width: 15px;
+            border-radius: 50%;
+            background-color: gray;
+            display: inline-block;
+        }
+
+        .human {
+            border-color: #28a745; /* Verde */
+            color: #28a745;
+        }
+        
+        .human .status-dot { background-color: #28a745; box-shadow: 0 0 10px #28a745; }
+
+        .non-human {
+            border-color: #dc3545; /* Rojo */
+            color: #dc3545;
+        }
+
+        .non-human .status-dot { background-color: #dc3545; box-shadow: 0 0 10px #dc3545; }
+
+        #confidence {
+            font-size: 0.6em;
+            opacity: 0.8;
+            margin-left: 10px;
+            color: #ddd;
+        }
+
+        .controls {
+            margin-top: 20px;
+        }
+
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="video-container" id="container">
+        <video id="video" autoplay playsinline></video>
+        
+        <div id="overlay">
+            <span class="status-dot" id="dot"></span>
+            <span id="label">Iniciando...</span>
+            <span id="confidence"></span>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button id="startBtn">📷 Activar Cámara</button>
+    </div>
+
+    <canvas id="canvas" style="display:none;"></canvas>
+
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const labelSpan = document.getElementById('label');
+        const confSpan = document.getElementById('confidence');
+        const dot = document.getElementById('dot');
+        const container = document.getElementById('container');
+        const startBtn = document.getElementById('startBtn');
+
+        let isProcessing = false;
+
+        // 1. Iniciar la cámara
+        startBtn.addEventListener('click', async () => {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                video.srcObject = stream;
+                startBtn.style.display = 'none';
+                labelSpan.innerText = "Escaneando...";
+                
+                // Empezar el bucle de detección
+                setInterval(captureAndPredict, 500); // Enviar cada 500ms (2 veces por segundo)
+            } catch (err) {
+                alert("Error al acceder a la cámara: " + err);
+            }
+        });
+
+        // 2. Función para capturar frame y enviar al backend
+        function captureAndPredict() {
+            if (isProcessing) return; // Evitar saturar si la red es lenta
+            isProcessing = true;
+
+            // Dibujar video en canvas
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            // Convertir a blob (archivo de imagen en memoria)
+            canvas.toBlob(blob => {
+                if (!blob) {
+                    isProcessing = false;
+                    return;
+                }
+
+                const formData = new FormData();
+                formData.append('image', blob, 'frame.jpg');
+
+                // Enviar a tu servidor Flask
+                fetch('/api/predict', {
+                    method: 'POST',
+                    body: formData
+                })
+                .then(response => response.json())
+                .then(data => {
+                    updateUI(data);
+                })
+                .catch(err => console.error("Error API:", err))
+                .finally(() => {
+                    isProcessing = false;
+                });
+
+            }, 'image/jpeg', 0.8); // Calidad JPEG 80% para rapidez
+        }
+
+        // 3. Actualizar la interfaz
+        function updateUI(data) {
+            if (data.error) return;
+
+            labelSpan.innerText = data.label;
+            confSpan.innerText = data.confidence;
+
+            // Quitar clases anteriores
+            container.classList.remove('human', 'non-human');
+            labelSpan.classList.remove('human', 'non-human');
+
+            if (data.label === 'HUMANO') {
+                container.style.borderColor = '#28a745';
+                labelSpan.style.color = '#28a745';
+                dot.style.backgroundColor = '#28a745';
+                dot.style.boxShadow = '0 0 10px #28a745';
+            } else {
+                container.style.borderColor = '#dc3545';
+                labelSpan.style.color = '#dc3545';
+                dot.style.backgroundColor = '#dc3545';
+                dot.style.boxShadow = '0 0 10px #dc3545';
+            }
+        }
+    </script>
+</body>
+</html>

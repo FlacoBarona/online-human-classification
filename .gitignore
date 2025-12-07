@@ -1,0 +1,38 @@
+# --- Python General ---
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# --- Entornos Virtuales ---
+# Es muy común llamar a la carpeta del entorno 'venv', 'env' o '.venv'
+venv/
+env/
+.venv/
+.Python
+
+# --- Datasets e Imágenes ---
+# IMPORTANTE: No subir el dataset a GitHub (suele ser muy pesado)
+dataset/
+imagenes/
+*.jpg
+*.png
+*.jpeg
+
+# --- Archivos del Modelo de IA ---
+# Los modelos entrenados (.h5, .keras) suelen pesar mucho para GitHub estándar
+*.h5
+*.keras
+*.tflite
+saved_model/
+
+# --- Notebooks (si usas Jupyter) ---
+.ipynb_checkpoints/
+
+# --- IDEs y Editores ---
+.vscode/
+.idea/
+
+# --- Sistema Operativo ---
+.DS_Store
+Thumbs.db
